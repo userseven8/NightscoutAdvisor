@@ -1,5 +1,10 @@
+#if canImport(CryptoKit)
 import CryptoKit
+#endif
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public struct NightscoutClient: Sendable {
 
@@ -129,16 +134,14 @@ public struct NightscoutClient: Sendable {
 
         let secret = credentials.apiSecretPlaintext.trimmingCharacters(in: .whitespacesAndNewlines)
         if !secret.isEmpty {
-            let digest = Insecure.SHA1.hash(data: Data(secret.utf8))
-            let sha1Hex = digest.map { String(format: "%02x", $0) }.joined()
-            request.setValue(sha1Hex, forHTTPHeaderField: "api-secret")
+            request.setValue(Self.sha1Hex(Data(secret.utf8)), forHTTPHeaderField: "api-secret")
         }
 
-        let maxAttempts = 3
+        let maxAttempts = 5
         var lastError: Error?
         for attempt in 1...maxAttempts {
             do {
-                let (data, response) = try await session.data(for: request)
+                let (data, response) = try await fetchData(for: request)
                 if let http = response as? HTTPURLResponse {
                     if http.statusCode == 401 || http.statusCode == 403 {
                         throw ClientError.unauthorized
@@ -149,16 +152,122 @@ public struct NightscoutClient: Sendable {
                 }
                 return data
             } catch let err as ClientError {
-                if case .unauthorized = err { throw err }
-                lastError = err
+                switch err {
+                case .httpError(let code) where Self.isRetryableHTTPStatus(code):
+                    lastError = err
+                default:
+                    throw err
+                }
             } catch {
                 lastError = error
             }
             if attempt < maxAttempts {
-                try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_500_000_000)
+                // Exponential backoff: 2s, 4s, 8s, 16s (30s total) for transient 408/429/5xx or network blips
+                let delaySeconds = UInt64(1 << (attempt - 1)) * 2
+                try? await Task.sleep(nanoseconds: delaySeconds * 1_000_000_000)
             }
         }
         throw lastError ?? ClientError.httpError(503)
+    }
+
+    private func fetchData(for request: URLRequest) async throws -> (Data, URLResponse) {
+        #if canImport(FoundationNetworking)
+        return try await withCheckedThrowingContinuation { continuation in
+            let task = session.dataTask(with: request) { data, response, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let data, let response {
+                    continuation.resume(returning: (data, response))
+                } else {
+                    continuation.resume(throwing: ClientError.httpError(503))
+                }
+            }
+            task.resume()
+        }
+        #else
+        return try await session.data(for: request)
+        #endif
+    }
+
+    static func isRetryableHTTPStatus(_ code: Int) -> Bool {
+        code == 408 || code == 429 || (500...599).contains(code)
+    }
+
+    static func sha1Hex(_ input: Data) -> String {
+        #if canImport(CryptoKit)
+        let digest = Insecure.SHA1.hash(data: input)
+        return digest.map { String(format: "%02x", $0) }.joined()
+        #else
+        return sha1HexPureSwift(input)
+        #endif
+    }
+
+    /// Dependency-free FIPS 180-4 SHA-1 implementation for non-Apple platforms (Linux).
+    static func sha1HexPureSwift(_ input: Data) -> String {
+        var bytes = [UInt8](input)
+        let bitLength = UInt64(bytes.count) &* 8
+        bytes.append(0x80)
+        while bytes.count % 64 != 56 {
+            bytes.append(0x00)
+        }
+        for shift in stride(from: 56, through: 0, by: -8) {
+            bytes.append(UInt8(truncatingIfNeeded: bitLength >> shift))
+        }
+
+        var h0: UInt32 = 0x6745_2301
+        var h1: UInt32 = 0xefcd_ab89
+        var h2: UInt32 = 0x98ba_dcfe
+        var h3: UInt32 = 0x1032_5476
+        var h4: UInt32 = 0xc3d2_e1f0
+
+        var w = [UInt32](repeating: 0, count: 80)
+        for chunkStart in stride(from: 0, to: bytes.count, by: 64) {
+            for i in 0..<16 {
+                let b = chunkStart + i * 4
+                w[i] = (UInt32(bytes[b]) << 24)
+                    | (UInt32(bytes[b + 1]) << 16)
+                    | (UInt32(bytes[b + 2]) << 8)
+                    | UInt32(bytes[b + 3])
+            }
+            for i in 16..<80 {
+                let x = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]
+                w[i] = (x << 1) | (x >> 31)
+            }
+
+            var a = h0, b = h1, c = h2, d = h3, e = h4
+            for i in 0..<80 {
+                let f: UInt32
+                let k: UInt32
+                switch i {
+                case 0..<20:
+                    f = (b & c) | ((~b) & d)
+                    k = 0x5a82_7999
+                case 20..<40:
+                    f = b ^ c ^ d
+                    k = 0x6ed9_eba1
+                case 40..<60:
+                    f = (b & c) | (b & d) | (c & d)
+                    k = 0x8f1b_bcdc
+                default:
+                    f = b ^ c ^ d
+                    k = 0xca62_c1d6
+                }
+                let temp = ((a << 5) | (a >> 27)) &+ f &+ e &+ k &+ w[i]
+                e = d
+                d = c
+                c = (b << 30) | (b >> 2)
+                b = a
+                a = temp
+            }
+
+            h0 &+= a
+            h1 &+= b
+            h2 &+= c
+            h3 &+= d
+            h4 &+= e
+        }
+
+        return [h0, h1, h2, h3, h4].map { String(format: "%08x", $0) }.joined()
     }
 
     // MARK: - Nightscout JSON Parsers
