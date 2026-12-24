@@ -100,4 +100,29 @@ final class NightscoutAdvisorKitTests: XCTestCase {
         let watchSummary = report.makeWatchSummary()
         XCTAssertGreaterThan(watchSummary.tir7d, 50.0)
     }
+
+    func testSHA1MatchesKnownVectors() {
+        let vectors: [(String, String)] = [
+            ("", "da39a3ee5e6b4b0d3255bfef95601890afd80709"),
+            ("abc", "a9993e364706816aba3e25717850c26c9cd0d89d"),
+            (
+                "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+                "84983e441c3bd26ebaae4aa1f95129e5e54670f1"
+            )
+        ]
+        for (input, expected) in vectors {
+            let data = Data(input.utf8)
+            XCTAssertEqual(NightscoutClient.sha1HexPureSwift(data), expected)
+            XCTAssertEqual(NightscoutClient.sha1Hex(data), expected)
+        }
+    }
+
+    func testRetryableHTTPStatusClassification() {
+        for code in [400, 401, 403, 404, 422] {
+            XCTAssertFalse(NightscoutClient.isRetryableHTTPStatus(code), "Expected \(code) not to retry")
+        }
+        for code in [408, 429, 500, 502, 503, 504] {
+            XCTAssertTrue(NightscoutClient.isRetryableHTTPStatus(code), "Expected \(code) to retry")
+        }
+    }
 }

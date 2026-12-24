@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(Security)
 import Security
+#endif
 
 public final class AdvisorStore: @unchecked Sendable {
     public static let shared = AdvisorStore()
@@ -43,11 +45,15 @@ public final class AdvisorStore: @unchecked Sendable {
         } else {
             self.defaults = .standard
         }
+        #if canImport(Security)
         if !resolvedGroup.isEmpty {
             self.containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: resolvedGroup)
         } else {
             self.containerURL = nil
         }
+        #else
+        self.containerURL = nil
+        #endif
     }
 
     // MARK: - Credentials (Keychain + Shared App Group Container for Watch & Complications)
@@ -59,6 +65,7 @@ public final class AdvisorStore: @unchecked Sendable {
             try? encoded.write(to: dir.appendingPathComponent(sharedCredsFilename), options: .atomic)
         }
 
+        #if canImport(Security)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
@@ -70,9 +77,11 @@ public final class AdvisorStore: @unchecked Sendable {
         insert[kSecValueData as String] = encoded
         insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(insert as CFDictionary, nil)
+        #endif
     }
 
     public func loadCredentials() -> NightscoutCredentials {
+        #if canImport(Security)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
@@ -88,6 +97,7 @@ public final class AdvisorStore: @unchecked Sendable {
            !creds.baseURLString.isEmpty {
             return creds
         }
+        #endif
         if let dir = containerURL,
            let data = try? Data(contentsOf: dir.appendingPathComponent(sharedCredsFilename)),
            let creds = try? JSONDecoder().decode(NightscoutCredentials.self, from: data) {

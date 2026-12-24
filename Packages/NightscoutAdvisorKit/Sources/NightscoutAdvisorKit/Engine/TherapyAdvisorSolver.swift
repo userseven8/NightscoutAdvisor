@@ -714,8 +714,11 @@ public enum TherapyAdvisorSolver {
                     let deltaDisplay = displayUnit.formatBG(abs(medDelta), includeUnit: true)
                     let signStr = medDelta >= 0 ? "+" : "−"
                     let rationale = String(
-                        format: "Gauss-Markov WLS (w = 1/C): 1:%.1f g/U (N = %d, Centered R² = %.2f, Med 3.5h BG − Target = %@%@). 95%% CI: 1:%.1f – 1:%.1f g/U.",
-                        wlsCR, n, rSquared, signStr, deltaDisplay, crCILo, crCIHi
+                        format: "Gauss-Markov WLS (w = 1/C): 1:%.1f g/U (N = %d, Centered R² = %.2f, ",
+                        wlsCR, n, rSquared
+                    ) + "Med 3.5h BG − Target = \(signStr)\(deltaDisplay)). " + String(
+                        format: "95%% CI: 1:%.1f – 1:%.1f g/U.",
+                        crCILo, crCIHi
                     )
 
                     crRecommendations.append(

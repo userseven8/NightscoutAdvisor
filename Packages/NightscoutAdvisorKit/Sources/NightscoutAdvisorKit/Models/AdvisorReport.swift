@@ -252,10 +252,10 @@ public struct AdvisorReport: Codable, Equatable, Sendable {
             actions.append("\(s.timeString) ISF → \(displayUnit.formatISF(s.recommendedMgdLPerU, includeUnit: false))")
         }
         for b in basalSchedule where !b.status.isAlignedOrInCI {
-            actions.append(String(format: "%@ Basal → %.2f", b.timeString, b.recommendedUnitsPerHour))
+            actions.append("\(b.timeString) Basal → \(String(format: "%.2f", b.recommendedUnitsPerHour))")
         }
         for c in carbRatioSchedule where !c.status.isAlignedOrInCI {
-            actions.append(String(format: "%@ Carbs → 1:%.1f", c.timeString, c.recommendedGramsPerUnit))
+            actions.append("\(c.timeString) Carbs → 1:\(String(format: "%.1f", c.recommendedGramsPerUnit))")
         }
         for t in targetSchedule where !t.status.isAlignedOrInCI {
             actions.append("\(t.timeString) Target → \(displayUnit.formatBG(t.recommendedLowMgdL))–\(displayUnit.formatBG(t.recommendedHighMgdL))")
@@ -266,14 +266,14 @@ public struct AdvisorReport: Codable, Equatable, Sendable {
 
         let basalText: String
         if let b = firstBasalChange {
-            basalText = String(format: "%@ → %.2f", b.timeString, b.recommendedUnitsPerHour)
+            basalText = "\(b.timeString) → \(String(format: "%.2f", b.recommendedUnitsPerHour))"
         } else {
             basalText = "In Range"
         }
 
         let crText: String
         if let c = firstCRChange {
-            crText = String(format: "%@ → 1:%.1f", c.timeString, c.recommendedGramsPerUnit)
+            crText = "\(c.timeString) → 1:\(String(format: "%.1f", c.recommendedGramsPerUnit))"
         } else {
             crText = "In Range"
         }

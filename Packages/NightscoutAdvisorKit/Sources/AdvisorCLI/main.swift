@@ -1,3 +1,10 @@
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 import Foundation
 import NightscoutAdvisorKit
 
@@ -179,15 +186,14 @@ struct AdvisorCLIMain {
             } else {
                 let report = try TherapyAdvisorSolver.solve(bundle: bundle, config: config)
                 logStderr(
-                    String(
-                        format: "[advisor-cli] Solved %d-day report (TZ=%@, TIR=%.1f%%, ISF=%.0f, ζ=%.2f, aligned=%d/4).",
-                        report.rollingDays,
-                        report.timeZoneIdentifier,
-                        report.statsRolling.tirPercent,
-                        report.globalISF.recommendedMgdLPerU,
-                        report.stability.dampingRatioZeta,
-                        report.alignedSectionCount
-                    )
+                    "[advisor-cli] Solved \(report.rollingDays)-day report (TZ=\(report.timeZoneIdentifier), "
+                        + String(
+                            format: "TIR=%.1f%%, ISF=%.0f, ζ=%.2f, aligned=%d/4).",
+                            report.statsRolling.tirPercent,
+                            report.globalISF.recommendedMgdLPerU,
+                            report.stability.dampingRatioZeta,
+                            report.alignedSectionCount
+                        )
                 )
                 jsonData = try encoder.encode(report)
             }
